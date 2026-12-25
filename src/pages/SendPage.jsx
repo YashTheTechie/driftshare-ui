@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   FileText,
   Code2,
@@ -16,7 +16,7 @@ import {
   History,
   Trash2,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { createTextShare, createFileShare } from '../api/shareApi';
 import { getRecentCodes, saveRecentCode, clearRecentCodes } from '../utils/recentCodes';
@@ -29,6 +29,18 @@ const CONTENT_TABS = [
 ];
 
 const LANGUAGES = ['javascript', 'java', 'python', 'cpp', 'html', 'css', 'sql', 'json'];
+
+// Shared styles
+const card =
+  'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
+const field =
+  'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500';
+const secondary =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition hover:-translate-y-0.5 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
+const primary =
+  'rounded-xl bg-violet-600 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:-translate-y-0.5 hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60';
+const muted = 'text-slate-500 dark:text-slate-400';
+const heading = 'font-bold tracking-tight text-slate-900 dark:text-white';
 
 export default function SendPage() {
   const [contentType, setContentType] = useState('TEXT');
@@ -45,8 +57,25 @@ export default function SendPage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [pasteToast, setPasteToast] = useState('');
   const [recentCodes, setRecentCodes] = useState(() => getRecentCodes());
+  const { state } = useLocation();
 
   const isFileTab = contentType === 'IMAGE' || contentType === 'FILE';
+
+  const handleReset = useCallback(() => {
+    setResult(null);
+    setTextContent('');
+    setFiles([]);
+    setPassword('');
+    setOneTimeView(false);
+    setError('');
+  }, []);
+
+  // "New share" in the navbar clears the form
+  useEffect(() => {
+    if (state?.fresh) {
+      handleReset();
+    }
+  }, [state?.fresh, handleReset]);
 
   // Ctrl + V screenshot paste listener
   useEffect(() => {
@@ -71,7 +100,9 @@ export default function SendPage() {
         e.preventDefault();
         setContentType('IMAGE');
         setFiles((prev) => [...prev, ...pastedImages]);
-        setPasteToast(`Attached ${pastedImages.length} pasted screenshot${pastedImages.length > 1 ? 's' : ''}`);
+        setPasteToast(
+          `Attached ${pastedImages.length} pasted screenshot${pastedImages.length > 1 ? 's' : ''}`
+        );
         setTimeout(() => setPasteToast(''), 2500);
       }
     };
@@ -155,94 +186,70 @@ export default function SendPage() {
     setRecentCodes([]);
   };
 
-  const handleReset = () => {
-    setResult(null);
-    setTextContent('');
-    setFiles([]);
-    setPassword('');
-    setOneTimeView(false);
-    setError('');
-  };
-
   if (result) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-12">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-8 text-center shadow-xl">
-          <p className="text-sm font-medium text-emerald-400">Share Created</p>
-          <h2 className="mt-2 text-2xl font-semibold text-white">Your 4-Digit Code</h2>
+      <div key="result" className="animate-pop-in mx-auto max-w-xl px-4 py-12">
+        <div className={`${card} p-8 text-center`}>
+          <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">Share Created</p>
+          <h2 className={`mt-2 text-2xl ${heading}`}>Your 4-Digit Code</h2>
 
           <div className="mt-5 flex items-center justify-center gap-3">
-            <span className="rounded-xl border border-zinc-700 bg-zinc-950 px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] text-indigo-400">
+            <span className="rounded-xl border border-slate-200 bg-slate-50 px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] text-violet-600 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-400">
               {result.shareCode}
             </span>
             <button
               type="button"
               onClick={handleCopyCode}
-              className="flex h-14 w-14 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-200 transition hover:bg-zinc-700"
+              className={`${secondary} h-14 w-14 px-0!`}
               title="Copy code"
             >
-              {copied ? <Check className="h-5 w-5 text-emerald-400" /> : <Copy className="h-5 w-5" />}
+              {copied ? <Check className="h-5 w-5 text-emerald-500" /> : <Copy className="h-5 w-5" />}
             </button>
           </div>
 
-          {/* QR Code Handoff */}
           <div className="mt-6 flex flex-col items-center">
-            <div className="rounded-2xl bg-white p-3 shadow-md">
-              <QRCodeSVG
-                value={shareUrl}
-                size={156}
-                bgColor="#ffffff"
-                fgColor="#09090b"
-                marginSize={1}
-              />
+            <div className="animate-float-slow rounded-2xl border border-slate-200 bg-white p-3 shadow-md">
+              <QRCodeSVG value={shareUrl} size={156} bgColor="#ffffff" fgColor="#09090b" marginSize={1} />
             </div>
-            <p className="mt-2 text-xs text-zinc-400">Scan on your phone to open instantly</p>
+            <p className={`mt-2 text-xs ${muted}`}>Scan on your phone to open instantly</p>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-400">
-            <span className="rounded-full bg-zinc-800 px-3 py-1">Expires in 24h</span>
+          <div className={`mt-5 flex flex-wrap items-center justify-center gap-2 text-xs ${muted}`}>
+            <span className="rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">Expires in 24h</span>
             {result.passwordProtected && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-amber-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-amber-700 dark:text-amber-300">
                 <Lock className="h-3 w-3" /> Password protected
               </span>
             )}
             {result.oneTimeView && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1 text-rose-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1 text-rose-700 dark:text-rose-300">
                 <Flame className="h-3 w-3" /> One-time view
               </span>
             )}
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
-            >
-              {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Link2 className="h-3.5 w-3.5" />}
+            <button type="button" onClick={handleCopyLink} className={secondary}>
+              {copiedLink ? <Check className="h-4 w-4 text-emerald-500" /> : <Link2 className="h-4 w-4" />}
               {copiedLink ? 'Link Copied' : 'Copy Link'}
             </button>
             <button
               type="button"
               onClick={handleWhatsAppShare}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-700 transition hover:-translate-y-0.5 hover:bg-emerald-500/20 dark:text-emerald-300"
             >
-              <Share2 className="h-3.5 w-3.5" /> Share on WhatsApp
+              <Share2 className="h-4 w-4" /> Share on WhatsApp
             </button>
           </div>
 
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
             <Link
               to={`/receive/${result.shareCode}`}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-500"
+              className={`${primary} inline-flex items-center justify-center gap-2 px-5 py-2.5`}
             >
               Open Receive View <ArrowRight className="h-4 w-4" />
             </Link>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="rounded-xl border border-zinc-700 bg-zinc-800 px-5 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-zinc-700"
-            >
+            <button type="button" onClick={handleReset} className={secondary}>
               Send Another
             </button>
           </div>
@@ -252,54 +259,66 @@ export default function SendPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10">
+    <div key="form" className="animate-fade-up mx-auto max-w-2xl px-4 py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Send Ephemerally</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Share text, code, images, or files. Press <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-xs text-zinc-300">Ctrl+V</kbd> anytime to paste a screenshot.
+          <h1 className={`text-3xl ${heading}`}>Send Ephemerally</h1>
+          <p className={`mt-1 text-sm ${muted}`}>
+            Share text, code, images, or files. Press{' '}
+            <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              Ctrl+V
+            </kbd>{' '}
+            anytime to paste a screenshot.
           </p>
         </div>
         {pasteToast && (
-          <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300">
+          <span className="animate-pop-in rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             {pasteToast}
           </span>
         )}
       </div>
 
-      {/* Type Tabs */}
-      <div className="mb-5 grid grid-cols-4 gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 p-1.5">
-        {CONTENT_TABS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setContentType(id);
-              setError('');
+      {/* Type tabs with sliding highlight */}
+      <div className={`${card} mb-5 p-1.5`}>
+        <div className="relative grid grid-cols-4">
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 w-1/4 rounded-xl bg-violet-600 transition-transform duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none"
+            style={{
+              transform: `translateX(${CONTENT_TABS.findIndex((t) => t.id === contentType) * 100}%)`,
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-medium transition ${
-              contentType === id
-                ? 'bg-indigo-600 text-white shadow'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-            }`}
-          >
-            <Icon className="h-4 w-4" />
-            <span className="hidden sm:inline">{label}</span>
-          </button>
-        ))}
+          />
+          {CONTENT_TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={label}
+              aria-pressed={contentType === id}
+              onClick={() => {
+                setContentType(id);
+                setError('');
+              }}
+              className={`relative flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold transition-colors ${
+                contentType === id
+                  ? 'text-white'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6"
-      >
+      <form onSubmit={handleSubmit} className={`${card} space-y-5 p-6`}>
         {contentType === 'CODE' && (
           <div className="flex items-center justify-between">
-            <label className="text-sm font-medium text-zinc-300">Language</label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Language</label>
             <select
               value={codeLanguage}
               onChange={(e) => setCodeLanguage(e.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-200 focus:border-indigo-500 focus:outline-none"
+              className={`${field} w-auto! py-1.5!`}
             >
               {LANGUAGES.map((lang) => (
                 <option key={lang} value={lang}>
@@ -312,12 +331,12 @@ export default function SendPage() {
 
         {isFileTab ? (
           <div className="space-y-3">
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-zinc-700 bg-zinc-950/60 px-4 py-10 text-center transition hover:border-indigo-500/70">
-              <UploadCloud className="h-8 w-8 text-indigo-400" />
-              <span className="mt-2 text-sm font-medium text-zinc-200">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center transition hover:border-violet-500 dark:border-slate-700 dark:bg-slate-800/60">
+              <UploadCloud className="h-8 w-8 text-violet-500" />
+              <span className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
                 Click to select {contentType === 'IMAGE' ? 'images or press Ctrl+V' : 'files'}
               </span>
-              <span className="mt-1 text-xs text-zinc-500">
+              <span className="mt-1 text-xs text-slate-500">
                 Up to 10 MB per image/raw file on Cloudinary Free
               </span>
               <input
@@ -334,13 +353,14 @@ export default function SendPage() {
                 {files.map((file, idx) => (
                   <li
                     key={`${file.name}-${idx}`}
-                    className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                    className="animate-fade-up flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                   >
-                    <span className="truncate text-zinc-200">{file.name}</span>
+                    <span className="truncate text-slate-800 dark:text-slate-200">{file.name}</span>
                     <button
                       type="button"
                       onClick={() => removeFile(idx)}
-                      className="ml-2 text-zinc-500 hover:text-rose-400"
+                      aria-label={`Remove ${file.name}`}
+                      className="ml-2 text-slate-500 hover:text-rose-500"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -354,7 +374,7 @@ export default function SendPage() {
               value={textContent}
               onChange={(e) => setTextContent(e.target.value)}
               placeholder="Optional note..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-indigo-500 focus:outline-none"
+              className={field}
             />
           </div>
         ) : (
@@ -366,16 +386,13 @@ export default function SendPage() {
             placeholder={
               contentType === 'CODE' ? 'Paste your code snippet here...' : 'Type or paste text to share...'
             }
-            className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-indigo-500 focus:outline-none ${
-              contentType === 'CODE' ? 'font-mono' : ''
-            }`}
+            className={`${field} ${contentType === 'CODE' ? 'font-mono' : ''}`}
           />
         )}
 
-        {/* Security Options */}
-        <div className="grid gap-4 border-t border-zinc-800 pt-4 sm:grid-cols-2">
+        <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-slate-800">
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+            <label className={`mb-1.5 flex items-center gap-1.5 text-xs font-medium ${muted}`}>
               <Lock className="h-3.5 w-3.5" /> Password (optional)
             </label>
             <input
@@ -383,51 +400,46 @@ export default function SendPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Leave blank for none"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-indigo-500 focus:outline-none"
+              className={`${field} py-2!`}
             />
           </div>
 
           <div className="flex items-end">
-            <label className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-              <span className="flex items-center gap-1.5 text-sm text-zinc-300">
-                <Flame className="h-4 w-4 text-rose-400" /> One-time view
+            <label className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
+              <span className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300">
+                <Flame className="h-4 w-4 text-rose-500" /> One-time view
               </span>
               <input
                 type="checkbox"
                 checked={oneTimeView}
                 onChange={(e) => setOneTimeView(e.target.checked)}
-                className="h-4 w-4 rounded accent-indigo-600"
+                className="h-4 w-4 rounded accent-violet-600"
               />
             </label>
           </div>
         </div>
 
         {error && (
-          <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
+          <p className="animate-fade-up rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
             {error}
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={loading} className={`${primary} w-full py-3`}>
           {loading ? 'Generating Code...' : 'Generate 4-Digit Share Code'}
         </button>
       </form>
 
-      {/* Private Local Recent Codes Bar */}
       {recentCodes.length > 0 && (
-        <div className="mt-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+        <div className={`${card} mt-6 p-4`}>
           <div className="mb-3 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+            <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${muted}`}>
               <History className="h-3.5 w-3.5" /> My Recent Codes (this browser)
             </span>
             <button
               type="button"
               onClick={handleWipeHistory}
-              className="inline-flex items-center gap-1 text-xs text-zinc-500 transition hover:text-rose-400"
+              className="inline-flex items-center gap-1 text-xs text-slate-500 transition hover:text-rose-500"
             >
               <Trash2 className="h-3 w-3" /> Wipe History
             </button>
@@ -437,11 +449,13 @@ export default function SendPage() {
               <Link
                 key={item.shareCode}
                 to={`/receive/${item.shareCode}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs transition hover:border-indigo-500/60"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition hover:-translate-y-0.5 hover:border-violet-500 dark:border-slate-700 dark:bg-slate-800"
               >
-                <span className="font-mono font-semibold text-indigo-400">{item.shareCode}</span>
-                <span className="text-zinc-500">{item.contentType}</span>
-                {item.oneTimeView && <Flame className="h-3 w-3 text-rose-400" />}
+                <span className="font-mono font-semibold text-violet-600 dark:text-violet-400">
+                  {item.shareCode}
+                </span>
+                <span className="text-slate-500">{item.contentType}</span>
+                {item.oneTimeView && <Flame className="h-3 w-3 text-rose-500" />}
               </Link>
             ))}
           </div>

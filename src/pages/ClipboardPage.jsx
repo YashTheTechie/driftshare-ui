@@ -4,6 +4,18 @@ import SockJS from 'sockjs-client';
 import { Clipboard, Copy, Check, LogOut, Wifi, WifiOff } from 'lucide-react';
 import { API_BASE_URL, getClipboardState } from '../api/shareApi';
 
+// Shared styles matching SendPage and ReceivePage
+const card =
+  'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
+const field =
+  'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500';
+const secondary =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:-translate-y-0.5 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
+const primary =
+  'w-full rounded-xl bg-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:-translate-y-0.5 hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60';
+const muted = 'text-slate-500 dark:text-slate-400';
+const heading = 'font-bold tracking-tight text-slate-900 dark:text-white';
+
 export default function ClipboardPage() {
   const [roomInput, setRoomInput] = useState('');
   const [activeRoom, setActiveRoom] = useState('');
@@ -15,7 +27,7 @@ export default function ClipboardPage() {
   const clientRef = useRef(null);
   const senderIdRef = useRef(`user-${Math.random().toString(36).slice(2, 10)}`);
 
-  const joinRoom = async (e) => {
+  const joinRoom = (e) => {
     e.preventDefault();
     const code = roomInput.trim();
     if (code.length < 4) return;
@@ -101,13 +113,13 @@ export default function ClipboardPage() {
 
   if (!activeRoom) {
     return (
-      <div className="mx-auto max-w-md px-4 py-16">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600/15 text-indigo-400">
+      <div className="animate-fade-up mx-auto max-w-md px-4 py-16">
+        <div className={`${card} p-8 text-center`}>
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-600/10 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400">
             <Clipboard className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-white">Live Clipboard Sync</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className={`text-2xl ${heading}`}>Live Clipboard Sync</h1>
+          <p className={`mt-1 text-sm ${muted}`}>
             Enter the same 4-digit room code on two devices to sync text in real time.
           </p>
 
@@ -118,13 +130,9 @@ export default function ClipboardPage() {
               value={roomInput}
               onChange={(e) => setRoomInput(e.target.value.replace(/\D/g, ''))}
               placeholder="4-digit room code"
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-center font-mono text-2xl tracking-[0.25em] text-white placeholder:font-sans placeholder:text-sm placeholder:tracking-normal placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
+              className={`${field} text-center font-mono text-2xl tracking-[0.25em] placeholder:font-sans placeholder:text-sm placeholder:tracking-normal`}
             />
-            <button
-              type="submit"
-              disabled={roomInput.length < 4}
-              className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
-            >
+            <button type="submit" disabled={roomInput.length < 4} className={primary}>
               Join Clipboard Room
             </button>
           </form>
@@ -134,40 +142,38 @@ export default function ClipboardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
+    <div className="animate-pop-in mx-auto max-w-3xl px-4 py-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold text-white">
-            Room <span className="font-mono text-indigo-400">{activeRoom}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className={`text-xl ${heading}`}>
+            Room <span className="font-mono text-violet-600 dark:text-violet-400">{activeRoom}</span>
           </h1>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
               connected
-                ? 'bg-emerald-500/15 text-emerald-300'
-                : 'bg-zinc-800 text-zinc-400'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
             {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
             {connected ? 'Live' : 'Connecting...'}
           </span>
-          {lastSynced && (
-            <span className="text-xs text-zinc-500">Synced {lastSynced}</span>
-          )}
+          {lastSynced && <span className={`text-xs ${muted}`}>Synced {lastSynced}</span>}
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
-          >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+          <button type="button" onClick={handleCopy} className={secondary}>
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
             {copied ? 'Copied' : 'Copy'}
           </button>
           <button
             type="button"
             onClick={leaveRoom}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:-translate-y-0.5 hover:border-rose-500/40 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-rose-300"
           >
             <LogOut className="h-3.5 w-3.5" /> Leave
           </button>
@@ -176,10 +182,11 @@ export default function ClipboardPage() {
 
       <textarea
         rows={14}
+        spellCheck={false}
         value={content}
         onChange={handleChange}
         placeholder="Start typing or paste anything here — it syncs instantly with everyone in this room..."
-        className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 font-mono text-sm text-zinc-100 placeholder-zinc-500 focus:border-indigo-500 focus:outline-none"
+        className={`${card} w-full p-5 font-mono text-sm text-slate-900 placeholder-slate-400 focus:border-violet-500 focus:outline-none dark:text-slate-100 dark:placeholder-slate-500`}
       />
     </div>
   );
