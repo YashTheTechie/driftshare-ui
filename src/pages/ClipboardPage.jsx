@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
-import { Clipboard, Copy, Check, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { Clipboard, Copy, Check, LogOut, Wifi, WifiOff, Users } from 'lucide-react';
 import { API_BASE_URL, getClipboardState } from '../api/shareApi';
 
 // Shared styles matching SendPage and ReceivePage
@@ -23,9 +23,28 @@ export default function ClipboardPage() {
   const [connected, setConnected] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lastSynced, setLastSynced] = useState(null);
+  const [onlineCount, setOnlineCount] = useState(0);
+  const [someoneEditing, setSomeoneEditing] = useState(false);
 
   const clientRef = useRef(null);
   const senderIdRef = useRef(`user-${Math.random().toString(36).slice(2, 10)}`);
+  const typingTimeoutRef = useRef(null);
+  const isTypingRef = useRef(false);
+
+  const publishTyping = (typing) => {
+    if (!clientRef.current?.connected || !activeRoom) return;
+    if (isTypingRef.current === typing) return;
+    isTypingRef.current = typing;
+    clientRef.current.publish({
+      destination: `/app/presence/clipboard/${activeRoom}`,
+      body: JSON.stringify({
+        type: 'TYPING',
+        user: 'Someone',
+        senderId: senderIdRef.current,
+        typing,
+      }),
+    });
+  };
 
   const joinRoom = (e) => {
     e.preventDefault();
@@ -35,6 +54,18 @@ export default function ClipboardPage() {
   };
 
   const leaveRoom = () => {
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (clientRef.current?.connected && activeRoom) {
+      publishTyping(false);
+      clientRef.current.publish({
+        destination: `/app/presence/clipboard/${activeRoom}`,
+        body: JSON.stringify({
+          type: 'LEAVE',
+          user: 'Someone',
+          senderId: senderIdRef.current,
+        }),
+      });
+    }
     if (clientRef.current) {
       clientRef.current.deactivate();
       clientRef.current = null;
@@ -43,6 +74,9 @@ export default function ClipboardPage() {
     setContent('');
     setConnected(false);
     setLastSynced(null);
+    setOnlineCount(0);
+    setSomeoneEditing(false);
+    isTypingRef.current = false;
   };
 
   useEffect(() => {
@@ -65,11 +99,30 @@ export default function ClipboardPage() {
       onConnect: () => {
         if (cancelled) return;
         setConnected(true);
+
         client.subscribe(`/topic/clipboard/${activeRoom}`, (frame) => {
           const msg = JSON.parse(frame.body);
           if (msg.senderId === senderIdRef.current) return;
           setContent(msg.content ?? '');
           setLastSynced(new Date().toLocaleTimeString());
+        });
+
+        client.subscribe(`/topic/presence/clipboard/${activeRoom}`, (frame) => {
+          const data = JSON.parse(frame.body);
+          if (data.type === 'COUNT') {
+            setOnlineCount(data.count ?? 0);
+          } else if (data.type === 'TYPING' && data.senderId !== senderIdRef.current) {
+            setSomeoneEditing(Boolean(data.typing));
+          }
+        });
+
+        client.publish({
+          destination: `/app/presence/clipboard/${activeRoom}`,
+          body: JSON.stringify({
+            type: 'JOIN',
+            user: 'Someone',
+            senderId: senderIdRef.current,
+          }),
         });
       },
       onDisconnect: () => setConnected(false),
@@ -81,6 +134,17 @@ export default function ClipboardPage() {
 
     return () => {
       cancelled = true;
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (client.connected) {
+        client.publish({
+          destination: `/app/presence/clipboard/${activeRoom}`,
+          body: JSON.stringify({
+            type: 'LEAVE',
+            user: 'Someone',
+            senderId: senderIdRef.current,
+          }),
+        });
+      }
       client.deactivate();
       clientRef.current = null;
     };
@@ -101,6 +165,12 @@ export default function ClipboardPage() {
         }),
       });
       setLastSynced(new Date().toLocaleTimeString());
+
+      publishTyping(true);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        publishTyping(false);
+      }, 1200);
     }
   };
 
@@ -144,7 +214,7 @@ export default function ClipboardPage() {
   return (
     <div className="animate-pop-in mx-auto max-w-3xl px-4 py-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <h1 className={`text-xl ${heading}`}>
             Room <span className="font-mono text-violet-600 dark:text-violet-400">{activeRoom}</span>
           </h1>
@@ -158,7 +228,18 @@ export default function ClipboardPage() {
             {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
             {connected ? 'Live' : 'Connecting...'}
           </span>
-          {lastSynced && <span className={`text-xs ${muted}`}>Synced {lastSynced}</span>}
+          {connected && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">
+              <Users className="h-3 w-3" /> {onlineCount} online
+            </span>
+          )}
+          {someoneEditing ? (
+            <span className="animate-fade-up text-xs italic text-violet-600 dark:text-violet-400">
+              Someone is editing...
+            </span>
+          ) : (
+            lastSynced && <span className={`text-xs ${muted}`}>Synced {lastSynced}</span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

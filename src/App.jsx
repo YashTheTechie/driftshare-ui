@@ -5,6 +5,7 @@ import SendPage from './pages/SendPage';
 import ReceivePage from './pages/ReceivePage';
 import ClipboardPage from './pages/ClipboardPage';
 import ChatPage from './pages/ChatPage';
+import BoardPage from './pages/BoardPage';
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -19,6 +20,7 @@ function AnimatedRoutes() {
         <Route path="/receive/:code" element={<ReceivePage />} />
         <Route path="/clipboard" element={<ClipboardPage />} />
         <Route path="/chat" element={<ChatPage />} />
+        <Route path="/board" element={<BoardPage />} />
       </Routes>
     </main>
   );

@@ -15,9 +15,17 @@ import {
   Share2,
   History,
   Trash2,
+  Clock,
+  Tag,
+  Eye,
+  Pencil,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
+import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import { createTextShare, createFileShare } from '../api/shareApi';
 import { getRecentCodes, saveRecentCode, clearRecentCodes } from '../utils/recentCodes';
 
@@ -26,6 +34,12 @@ const CONTENT_TABS = [
   { id: 'CODE', label: 'Code', icon: Code2 },
   { id: 'IMAGE', label: 'Images', icon: ImageIcon },
   { id: 'FILE', label: 'Files', icon: Paperclip },
+];
+
+const EXPIRY_PRESETS = [
+  { minutes: 15, label: '15 min' },
+  { minutes: 60, label: '1 hour' },
+  { minutes: 1440, label: '24 hours' },
 ];
 
 const LANGUAGES = ['javascript', 'java', 'python', 'cpp', 'html', 'css', 'sql', 'json'];
@@ -41,6 +55,14 @@ const primary =
   'rounded-xl bg-violet-600 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:-translate-y-0.5 hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60';
 const muted = 'text-slate-500 dark:text-slate-400';
 const heading = 'font-bold tracking-tight text-slate-900 dark:text-white';
+const markdownStyles =
+  'space-y-3 text-sm leading-relaxed text-slate-800 dark:text-slate-100 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-bold [&_h3]:text-base [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_code]:rounded [&_code]:bg-slate-200/70 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-slate-800 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-slate-900 [&_pre]:p-3 [&_pre]:text-slate-100 [&_blockquote]:border-l-2 [&_blockquote]:border-violet-500 [&_blockquote]:pl-3 [&_blockquote]:italic [&_a]:text-violet-600 [&_a]:underline dark:[&_a]:text-violet-400';
+
+function formatExpiryLabel(minutes) {
+  if (minutes === 15) return '15m';
+  if (minutes === 60) return '1h';
+  return '24h';
+}
 
 export default function SendPage() {
   const [contentType, setContentType] = useState('TEXT');
@@ -49,6 +71,9 @@ export default function SendPage() {
   const [files, setFiles] = useState([]);
   const [password, setPassword] = useState('');
   const [oneTimeView, setOneTimeView] = useState(false);
+  const [expiryMinutes, setExpiryMinutes] = useState(1440);
+  const [customCode, setCustomCode] = useState('');
+  const [previewMarkdown, setPreviewMarkdown] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -67,10 +92,12 @@ export default function SendPage() {
     setFiles([]);
     setPassword('');
     setOneTimeView(false);
+    setExpiryMinutes(1440);
+    setCustomCode('');
+    setPreviewMarkdown(false);
     setError('');
   }, []);
 
-  // "New share" in the navbar clears the form
   useEffect(() => {
     if (state?.fresh) {
       handleReset();
@@ -132,6 +159,10 @@ export default function SendPage() {
       setError('Please select or paste at least one file to upload.');
       return;
     }
+    if (customCode.trim() && customCode.trim().length < 3) {
+      setError('Custom code must be at least 3 characters (or leave blank for a 4-digit code).');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -141,6 +172,8 @@ export default function SendPage() {
         codeLanguage: contentType === 'CODE' ? codeLanguage : null,
         password: password.trim() || null,
         oneTimeView,
+        expiryMinutes,
+        customCode: customCode.trim() || null,
       };
 
       const data = isFileTab
@@ -191,16 +224,16 @@ export default function SendPage() {
       <div key="result" className="animate-pop-in mx-auto max-w-xl px-4 py-12">
         <div className={`${card} p-8 text-center`}>
           <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">Share Created</p>
-          <h2 className={`mt-2 text-2xl ${heading}`}>Your 4-Digit Code</h2>
+          <h2 className={`mt-2 text-2xl ${heading}`}>Your Share Code</h2>
 
           <div className="mt-5 flex items-center justify-center gap-3">
-            <span className="rounded-xl border border-slate-200 bg-slate-50 px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] text-violet-600 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-400">
+            <span className="rounded-xl border border-slate-200 bg-slate-50 px-6 py-3 font-mono text-3xl font-bold tracking-[0.18em] text-violet-600 sm:text-4xl dark:border-slate-700 dark:bg-slate-800 dark:text-violet-400">
               {result.shareCode}
             </span>
             <button
               type="button"
               onClick={handleCopyCode}
-              className={`${secondary} h-14 w-14 px-0!`}
+              className={`${secondary} h-14 w-14 shrink-0 px-0!`}
               title="Copy code"
             >
               {copied ? <Check className="h-5 w-5 text-emerald-500" /> : <Copy className="h-5 w-5" />}
@@ -215,7 +248,9 @@ export default function SendPage() {
           </div>
 
           <div className={`mt-5 flex flex-wrap items-center justify-center gap-2 text-xs ${muted}`}>
-            <span className="rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">Expires in 24h</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">
+              <Clock className="h-3 w-3 text-violet-500" /> Expires in {formatExpiryLabel(expiryMinutes)}
+            </span>
             {result.passwordProtected && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-amber-700 dark:text-amber-300">
                 <Lock className="h-3 w-3" /> Password protected
@@ -264,7 +299,7 @@ export default function SendPage() {
         <div>
           <h1 className={`text-3xl ${heading}`}>Send Ephemerally</h1>
           <p className={`mt-1 text-sm ${muted}`}>
-            Share text, code, images, or files. Press{' '}
+            Share text, code, math notes, images, or files. Press{' '}
             <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
               Ctrl+V
             </kbd>{' '}
@@ -329,6 +364,29 @@ export default function SendPage() {
           </div>
         )}
 
+        {contentType === 'TEXT' && (
+          <div className="flex items-center justify-between">
+            <span className={`text-xs ${muted}`}>
+              Supports Markdown & LaTeX math (<code className="font-mono">$E = mc^2$</code>)
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewMarkdown((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-violet-400 hover:text-violet-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:text-violet-400"
+            >
+              {previewMarkdown ? (
+                <>
+                  <Pencil className="h-3.5 w-3.5" /> Write
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" /> Preview
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {isFileTab ? (
           <div className="space-y-3">
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center transition hover:border-violet-500 dark:border-slate-700 dark:bg-slate-800/60">
@@ -377,6 +435,18 @@ export default function SendPage() {
               className={field}
             />
           </div>
+        ) : contentType === 'TEXT' && previewMarkdown ? (
+          <div className="min-h-44 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+            {textContent.trim() ? (
+              <div className={markdownStyles}>
+                <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                  {textContent}
+                </ReactMarkdown>
+              </div>
+            ) : (
+              <p className={`text-sm italic ${muted}`}>Nothing to preview yet...</p>
+            )}
+          </div>
         ) : (
           <textarea
             rows={contentType === 'CODE' ? 10 : 7}
@@ -384,13 +454,57 @@ export default function SendPage() {
             value={textContent}
             onChange={(e) => setTextContent(e.target.value)}
             placeholder={
-              contentType === 'CODE' ? 'Paste your code snippet here...' : 'Type or paste text to share...'
+              contentType === 'CODE'
+                ? 'Paste your code snippet here...'
+                : 'Type text, Markdown (# Heading), or LaTeX math ($$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$)...'
             }
             className={`${field} ${contentType === 'CODE' ? 'font-mono' : ''}`}
           />
         )}
 
+        {/* Study & Lab Options: Expiry Presets + Custom Code */}
         <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-slate-800">
+          <div>
+            <label className={`mb-1.5 flex items-center gap-1.5 text-xs font-medium ${muted}`}>
+              <Clock className="h-3.5 w-3.5" /> Expires after
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {EXPIRY_PRESETS.map((preset) => (
+                <button
+                  key={preset.minutes}
+                  type="button"
+                  onClick={() => setExpiryMinutes(preset.minutes)}
+                  className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                    expiryMinutes === preset.minutes
+                      ? 'border-violet-600 bg-violet-600 text-white shadow-sm'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-violet-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className={`mb-1.5 flex items-center gap-1.5 text-xs font-medium ${muted}`}>
+              <Tag className="h-3.5 w-3.5" /> Custom code (optional)
+            </label>
+            <input
+              type="text"
+              maxLength={16}
+              value={customCode}
+              onChange={(e) =>
+                setCustomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))
+              }
+              placeholder="e.g. JAVA-1 (blank = random)"
+              className={`${field} py-2! font-mono uppercase placeholder:font-sans placeholder:normal-case`}
+            />
+          </div>
+        </div>
+
+        {/* Security Options */}
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={`mb-1.5 flex items-center gap-1.5 text-xs font-medium ${muted}`}>
               <Lock className="h-3.5 w-3.5" /> Password (optional)
@@ -426,7 +540,11 @@ export default function SendPage() {
         )}
 
         <button type="submit" disabled={loading} className={`${primary} w-full py-3`}>
-          {loading ? 'Generating Code...' : 'Generate 4-Digit Share Code'}
+          {loading
+            ? 'Generating Code...'
+            : customCode.trim()
+              ? `Create Share "${customCode.trim()}"`
+              : 'Generate 4-Digit Share Code'}
         </button>
       </form>
 

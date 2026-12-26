@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Home, Send, Download, Clipboard, MessageSquare, Zap, Sun, Moon } from 'lucide-react';
+import { Home, Send, Download, Clipboard, MessageSquare, PenTool, Zap, Sun, Moon } from 'lucide-react';
 import { useTheme } from '../utils/useTheme';
 
 const navItems = [
@@ -9,6 +9,7 @@ const navItems = [
   { to: '/receive', label: 'Receive', icon: Download },
   { to: '/clipboard', label: 'Clipboard', icon: Clipboard },
   { to: '/chat', label: 'Chat', icon: MessageSquare },
+  { to: '/board', label: 'Board', icon: PenTool },
 ];
 
 export default function Navbar() {

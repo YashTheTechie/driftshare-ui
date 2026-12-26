@@ -11,9 +11,15 @@ import {
   Link2,
   Share2,
   FileCode2,
+  Sparkles,
+  AlignLeft,
 } from 'lucide-react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import { getShare } from '../api/shareApi';
 
 const EXT_MAP = {
@@ -27,7 +33,6 @@ const EXT_MAP = {
   json: 'json',
 };
 
-// Shared styles matching SendPage
 const card =
   'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
 const field =
@@ -38,6 +43,8 @@ const primary =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:-translate-y-0.5 hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-60';
 const muted = 'text-slate-500 dark:text-slate-400';
 const heading = 'font-bold tracking-tight text-slate-900 dark:text-white';
+const markdownStyles =
+  'space-y-3 text-sm leading-relaxed text-slate-800 dark:text-slate-100 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-bold [&_h3]:text-base [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_code]:rounded [&_code]:bg-slate-200/70 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-slate-800 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-slate-900 [&_pre]:p-3 [&_pre]:text-slate-100 [&_blockquote]:border-l-2 [&_blockquote]:border-violet-500 [&_blockquote]:pl-3 [&_blockquote]:italic [&_a]:text-violet-600 [&_a]:underline dark:[&_a]:text-violet-400';
 
 function formatTimeLeft(expiresAt) {
   if (!expiresAt) return '';
@@ -52,7 +59,7 @@ function formatTimeLeft(expiresAt) {
 
 export default function ReceivePage() {
   const { code: routeCode } = useParams();
-  const [code, setCode] = useState(routeCode || '');
+  const [code, setCode] = useState(routeCode ? routeCode.toUpperCase() : '');
   const [password, setPassword] = useState('');
   const [needsPassword, setNeedsPassword] = useState(false);
 
@@ -62,9 +69,10 @@ export default function ReceivePage() {
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [timeLeft, setTimeLeft] = useState('');
+  const [renderMarkdown, setRenderMarkdown] = useState(false);
 
   const fetchShare = useCallback(async (targetCode, pwd) => {
-    const cleanCode = targetCode.trim();
+    const cleanCode = targetCode.trim().toUpperCase();
     if (!cleanCode) return;
 
     setLoading(true);
@@ -73,6 +81,7 @@ export default function ReceivePage() {
       const data = await getShare(cleanCode, pwd || undefined);
       setShare(data);
       setNeedsPassword(false);
+      setRenderMarkdown(false);
     } catch (err) {
       const status = err.response?.status;
       if (status === 401) {
@@ -99,12 +108,11 @@ export default function ReceivePage() {
 
   useEffect(() => {
     if (routeCode) {
-      setCode(routeCode);
+      setCode(routeCode.toUpperCase());
       fetchShare(routeCode, '');
     }
   }, [routeCode, fetchShare]);
 
-  // Live expiry countdown
   useEffect(() => {
     if (!share?.expiresAt || share.oneTimeView) {
       setTimeLeft('');
@@ -159,26 +167,28 @@ export default function ReceivePage() {
     <div className="animate-fade-up mx-auto max-w-2xl px-4 py-10">
       <div className="mb-6">
         <h1 className={`text-3xl ${heading}`}>Receive Share</h1>
-        <p className={`mt-1 text-sm ${muted}`}>Enter the 4-digit code to unlock the content.</p>
+        <p className={`mt-1 text-sm ${muted}`}>
+          Enter the 4-digit code or custom alias (like <span className="font-mono">JAVA-1</span>) to unlock.
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} className={`${card} space-y-4 p-6`}>
         <div className="flex gap-2">
           <input
             type="text"
-            maxLength={4}
+            maxLength={16}
             value={code}
             onChange={(e) => {
-              setCode(e.target.value.replace(/\D/g, ''));
+              setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''));
               setNeedsPassword(false);
               setError('');
             }}
-            placeholder="4-digit code (e.g. 4829)"
-            className={`${field} flex-1 font-mono text-lg tracking-[0.2em] placeholder:font-sans placeholder:text-sm placeholder:tracking-normal`}
+            placeholder="Code or alias (e.g. 4829 or JAVA-1)"
+            className={`${field} flex-1 font-mono text-lg tracking-[0.15em] uppercase placeholder:font-sans placeholder:text-sm placeholder:normal-case placeholder:tracking-normal`}
           />
           <button
             type="submit"
-            disabled={loading || code.length < 4}
+            disabled={loading || code.trim().length < 3}
             className={`${primary} shrink-0 px-5 py-3`}
           >
             <Search className="h-4 w-4" />
@@ -235,6 +245,23 @@ export default function ReceivePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {share.contentType === 'TEXT' && share.textContent && (
+                <button
+                  type="button"
+                  onClick={() => setRenderMarkdown((prev) => !prev)}
+                  className={secondary}
+                >
+                  {renderMarkdown ? (
+                    <>
+                      <AlignLeft className="h-3.5 w-3.5" /> Raw
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5 text-violet-500" /> Render MD/Math
+                    </>
+                  )}
+                </button>
+              )}
               {share.contentType === 'CODE' && share.textContent && (
                 <button type="button" onClick={handleDownloadCode} className={secondary}>
                   <FileCode2 className="h-3.5 w-3.5" /> .{EXT_MAP[share.codeLanguage] || 'txt'}
@@ -267,6 +294,12 @@ export default function ReceivePage() {
                 >
                   {share.textContent}
                 </SyntaxHighlighter>
+              </div>
+            ) : renderMarkdown ? (
+              <div className={`${markdownStyles} max-h-105 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950`}>
+                <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                  {share.textContent}
+                </ReactMarkdown>
               </div>
             ) : (
               <pre className="max-h-105 overflow-auto whitespace-pre-wrap wrap-break-word rounded-xl border border-slate-200 bg-slate-50 p-4 font-sans text-sm text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">

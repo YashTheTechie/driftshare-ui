@@ -7,25 +7,46 @@ const api = axios.create({
 });
 
 // Text or Code share (JSON)
-export async function createTextShare({ contentType, textContent, codeLanguage, password, oneTimeView }) {
+export async function createTextShare({
+  contentType,
+  textContent,
+  codeLanguage,
+  password,
+  oneTimeView,
+  expiryMinutes,
+  customCode,
+}) {
   const { data } = await api.post('/api/share', {
     contentType,
     textContent,
     codeLanguage: codeLanguage || null,
     password: password || null,
     oneTimeView: Boolean(oneTimeView),
+    expiryMinutes: expiryMinutes || null,
+    customCode: customCode?.trim() || null,
   });
   return data;
 }
 
 // File / Image / Mixed share (multipart/form-data)
-export async function createFileShare({ contentType, textContent, codeLanguage, password, oneTimeView, files }) {
+export async function createFileShare({
+  contentType,
+  textContent,
+  codeLanguage,
+  password,
+  oneTimeView,
+  expiryMinutes,
+  customCode,
+  files,
+}) {
   const formData = new FormData();
   formData.append('contentType', contentType);
   if (textContent) formData.append('textContent', textContent);
   if (codeLanguage) formData.append('codeLanguage', codeLanguage);
   if (password) formData.append('password', password);
   formData.append('oneTimeView', String(Boolean(oneTimeView)));
+  if (expiryMinutes) formData.append('expiryMinutes', String(expiryMinutes));
+  if (customCode?.trim()) formData.append('customCode', customCode.trim().toUpperCase());
   if (files?.length) {
     files.forEach((file) => formData.append('files', file));
   }
@@ -34,16 +55,18 @@ export async function createFileShare({ contentType, textContent, codeLanguage, 
   return data;
 }
 
-// Retrieve share by 4-digit code (with optional password header)
+// Retrieve share by 4-digit code or custom alias (with optional password header)
 export async function getShare(code, password) {
+  const normalized = encodeURIComponent(code.trim().toUpperCase());
   const headers = password ? { 'X-Share-Password': password } : {};
-  const { data } = await api.get(`/api/share/${code}`, { headers });
+  const { data } = await api.get(`/api/share/${normalized}`, { headers });
   return data;
 }
 
 // Delete share manually
 export async function deleteShare(code) {
-  await api.delete(`/api/share/${code}`);
+  const normalized = encodeURIComponent(code.trim().toUpperCase());
+  await api.delete(`/api/share/${normalized}`);
 }
 
 // Fetch latest clipboard content when joining a live room
